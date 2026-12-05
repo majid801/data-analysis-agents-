@@ -1,0 +1,198 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.preferredTheme is string && data.preferredTheme in ['SYSTEM', 'DARK', 'LIGHT'] &&
+             data.resourceMode is string && data.resourceMode in ['AUTO', 'LIGHTWEIGHT_8GB', 'OPTIMIZED_16GB'] &&
+             data.aiNarratorEnabled is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDatasetRecord(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+             data.sourceFormat is string && data.sourceFormat in ['CSV', 'TSV', 'JSON', 'JSONL', 'XLSX', 'TXT', 'BUILTIN'] &&
+             data.rowCount is int && data.rowCount >= 0 &&
+             data.columnCount is int && data.columnCount >= 0 &&
+             data.originalSizeBytes is int && data.originalSizeBytes >= 0 &&
+             data.qualityScore is number && data.qualityScore >= 0 && data.qualityScore <= 100 &&
+             data.cleaningApplied is bool &&
+             data.columnsSummary is string && data.columnsSummary.size() <= 20000 &&
+             data.sampleRowsJson is string && data.sampleRowsJson.size() <= 50000 &&
+             (!('cleanedSummary' in data) || (data.cleanedSummary is string && data.cleanedSummary.size() <= 20000)) &&
+             (!('cleanedRowCount' in data) || (data.cleanedRowCount is int && data.cleanedRowCount >= 0)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPipelineRecord(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+             data.description is string && data.description.size() <= 500 &&
+             data.datasetId is string && data.datasetId.size() >= 1 && data.datasetId.size() <= 128 &&
+             data.stepsJson is string && data.stepsJson.size() <= 30000 &&
+             data.status is string && data.status in ['IDLE', 'RUNNING', 'COMPLETED', 'FAILED'] &&
+             data.lastRunRowCount is int && data.lastRunRowCount >= 0 &&
+             data.lineageSummary is string && data.lineageSummary.size() <= 5000 &&
+             data.runCount is int && data.runCount >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAnalysisRecord(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.datasetId is string && data.datasetId.size() >= 1 && data.datasetId.size() <= 128 &&
+             data.datasetName is string && data.datasetName.size() >= 1 && data.datasetName.size() <= 150 &&
+             data.status is string && data.status in ['RUNNING', 'PAUSED', 'COMPLETED', 'CANCELLED', 'FAILED'] &&
+             data.qualityScore is number && data.qualityScore >= 0 && data.qualityScore <= 100 &&
+             data.bestModelName is string && data.bestModelName.size() <= 150 &&
+             data.bestModelMetric is string && data.bestModelMetric.size() <= 200 &&
+             data.executiveSummary is string && data.executiveSummary.size() <= 10000 &&
+             data.reportMarkdown is string && data.reportMarkdown.size() <= 60000 &&
+             data.agentStatusesJson is string && data.agentStatusesJson.size() <= 20000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessageRecord(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.datasetId is string && data.datasetId.size() >= 1 && data.datasetId.size() <= 128 &&
+             data.role is string && data.role in ['USER', 'ASSISTANT'] &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 20000 &&
+             (!('computationSummary' in data) || (data.computationSummary is string && data.computationSummary.size() <= 10000)) &&
+             (!('sqlOrOp' in data) || (data.sqlOrOp is string && data.sqlOrOp.size() <= 2000)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'preferredTheme', 'resourceMode', 'aiNarratorEnabled', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'preferredTheme', 'resourceMode', 'aiNarratorEnabled', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'preferredTheme', 'resourceMode', 'aiNarratorEnabled', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /datasets/{datasetId} {
+        allow get: if isOwner(userId) && isValidId(datasetId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(datasetId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'sourceFormat', 'rowCount', 'columnCount', 'originalSizeBytes', 'qualityScore', 'cleaningApplied', 'columnsSummary', 'sampleRowsJson', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'sourceFormat', 'rowCount', 'columnCount', 'originalSizeBytes', 'qualityScore', 'cleaningApplied', 'columnsSummary', 'sampleRowsJson', 'cleanedSummary', 'cleanedRowCount', 'createdAt', 'updatedAt']) &&
+                         isValidDatasetRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(datasetId) &&
+                         isValidDatasetRecord(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'rowCount', 'columnCount', 'qualityScore', 'cleaningApplied', 'columnsSummary', 'sampleRowsJson', 'cleanedSummary', 'cleanedRowCount', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(datasetId);
+      }
+
+      match /pipelines/{pipelineId} {
+        allow get: if isOwner(userId) && isValidId(pipelineId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(pipelineId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'description', 'datasetId', 'stepsJson', 'status', 'lastRunRowCount', 'lineageSummary', 'runCount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'description', 'datasetId', 'stepsJson', 'status', 'lastRunRowCount', 'lineageSummary', 'runCount', 'createdAt', 'updatedAt']) &&
+                         isValidPipelineRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(pipelineId) &&
+                         isValidPipelineRecord(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'datasetId', 'stepsJson', 'status', 'lastRunRowCount', 'lineageSummary', 'runCount', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(pipelineId);
+      }
+
+      match /analyses/{analysisId} {
+        allow get: if isOwner(userId) && isValidId(analysisId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(analysisId) &&
+                         incoming().keys().hasAll(['userId', 'datasetId', 'datasetName', 'status', 'qualityScore', 'bestModelName', 'bestModelMetric', 'executiveSummary', 'reportMarkdown', 'agentStatusesJson', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'datasetId', 'datasetName', 'status', 'qualityScore', 'bestModelName', 'bestModelMetric', 'executiveSummary', 'reportMarkdown', 'agentStatusesJson', 'createdAt', 'updatedAt']) &&
+                         isValidAnalysisRecord(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(analysisId) &&
+                         isValidAnalysisRecord(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'qualityScore', 'bestModelName', 'bestModelMetric', 'executiveSummary', 'reportMarkdown', 'agentStatusesJson', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(analysisId);
+      }
+
+      match /chat_messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll(['userId', 'datasetId', 'role', 'content', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'datasetId', 'role', 'content', 'computationSummary', 'sqlOrOp', 'createdAt']) &&
+                         isValidChatMessageRecord(incoming(), userId);
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+    }
+  }
+}

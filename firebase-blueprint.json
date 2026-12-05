@@ -1,0 +1,119 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User workspace preferences and system resource configuration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "email": { "type": "string", "description": "Optional user email address." },
+        "photoUrl": { "type": "string", "description": "Optional profile photo URL." },
+        "preferredTheme": { "type": "string", "enum": ["SYSTEM", "DARK", "LIGHT"] },
+        "resourceMode": { "type": "string", "enum": ["AUTO", "LIGHTWEIGHT_8GB", "OPTIMIZED_16GB"] },
+        "aiNarratorEnabled": { "type": "boolean", "description": "Whether Firebase AI Logic narrator enhancement is enabled." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["userId", "displayName", "preferredTheme", "resourceMode", "aiNarratorEnabled", "createdAt", "updatedAt"]
+    },
+    "DatasetRecord": {
+      "title": "DatasetRecord",
+      "description": "Synced metadata, schema summary, and quality metrics for an ingested dataset.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "sourceFormat": { "type": "string", "enum": ["CSV", "TSV", "JSON", "JSONL", "XLSX", "TXT", "BUILTIN"] },
+        "rowCount": { "type": "integer" },
+        "columnCount": { "type": "integer" },
+        "originalSizeBytes": { "type": "integer" },
+        "qualityScore": { "type": "number" },
+        "cleaningApplied": { "type": "boolean" },
+        "columnsSummary": { "type": "string" },
+        "sampleRowsJson": { "type": "string" },
+        "cleanedSummary": { "type": "string" },
+        "cleanedRowCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "sourceFormat", "rowCount", "columnCount", "originalSizeBytes", "qualityScore", "cleaningApplied", "columnsSummary", "sampleRowsJson", "createdAt", "updatedAt"]
+    },
+    "PipelineRecord": {
+      "title": "PipelineRecord",
+      "description": "Saved Data Engineering ETL/ELT pipeline definition and execution state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "datasetId": { "type": "string" },
+        "stepsJson": { "type": "string" },
+        "status": { "type": "string", "enum": ["IDLE", "RUNNING", "COMPLETED", "FAILED"] },
+        "lastRunRowCount": { "type": "integer" },
+        "lineageSummary": { "type": "string" },
+        "runCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "description", "datasetId", "stepsJson", "status", "lastRunRowCount", "lineageSummary", "runCount", "createdAt", "updatedAt"]
+    },
+    "AnalysisRecord": {
+      "title": "AnalysisRecord",
+      "description": "Autonomous 12-agent execution record, ML summary, and executive report.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "datasetId": { "type": "string" },
+        "datasetName": { "type": "string" },
+        "status": { "type": "string", "enum": ["RUNNING", "PAUSED", "COMPLETED", "CANCELLED", "FAILED"] },
+        "qualityScore": { "type": "number" },
+        "bestModelName": { "type": "string" },
+        "bestModelMetric": { "type": "string" },
+        "executiveSummary": { "type": "string" },
+        "reportMarkdown": { "type": "string" },
+        "agentStatusesJson": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "datasetId", "datasetName", "status", "qualityScore", "bestModelName", "bestModelMetric", "executiveSummary", "reportMarkdown", "agentStatusesJson", "createdAt", "updatedAt"]
+    },
+    "ChatMessageRecord": {
+      "title": "ChatMessageRecord",
+      "description": "AI Data Chat conversation turn backed by real dataset computations.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "datasetId": { "type": "string" },
+        "role": { "type": "string", "enum": ["USER", "ASSISTANT"] },
+        "content": { "type": "string" },
+        "computationSummary": { "type": "string" },
+        "sqlOrOp": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "datasetId", "role", "content", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user workspace configuration and resource mode settings."
+    },
+    "/users/{userId}/datasets/{datasetId}": {
+      "schema": { "$ref": "#/entities/DatasetRecord" },
+      "description": "User-owned dataset profiles, sample rows, and cleaning summaries."
+    },
+    "/users/{userId}/pipelines/{pipelineId}": {
+      "schema": { "$ref": "#/entities/PipelineRecord" },
+      "description": "User-owned reusable ETL/ELT data engineering pipelines."
+    },
+    "/users/{userId}/analyses/{analysisId}": {
+      "schema": { "$ref": "#/entities/AnalysisRecord" },
+      "description": "User-owned autonomous multi-agent execution runs and generated reports."
+    },
+    "/users/{userId}/chat_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessageRecord" },
+      "description": "User-owned AI Data Chat messages and verified computation traces."
+    }
+  }
+}
